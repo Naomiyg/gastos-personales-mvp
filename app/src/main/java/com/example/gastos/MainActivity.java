@@ -180,8 +180,6 @@ public class MainActivity extends AppCompatActivity {
             setLoading(false, "");
             if (result.isSuccessful()) {
                 showScreen();
-                scheduleNotifications();
-                loadExpenses();
             } else {
                 showError(result.getException() == null ? "No se pudo autenticar."
                         : "Error de acceso: " + result.getException().getLocalizedMessage());
