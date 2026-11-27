@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+def quotedBuildConfig = { String key ->
+    '"' + (localProperties.getProperty(key, '')).replace('\\', '\\\\').replace('"', '\\"') + '"'
+}
+
+android {
+    namespace 'com.example.gastos'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.example.gastos'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'FIREBASE_API_KEY', quotedBuildConfig('FIREBASE_API_KEY')
+        buildConfigField 'String', 'FIREBASE_APP_ID', quotedBuildConfig('FIREBASE_APP_ID')
+        buildConfigField 'String', 'FIREBASE_PROJECT_ID', quotedBuildConfig('FIREBASE_PROJECT_ID')
+        buildConfigField 'String', 'FIREBASE_SENDER_ID', quotedBuildConfig('FIREBASE_SENDER_ID')
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.activity:activity:1.9.3'
+    implementation 'androidx.room:room-runtime:2.6.1'
+    annotationProcessor 'androidx.room:room-compiler:2.6.1'
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-firestore'
+    implementation 'androidx.work:work-runtime:2.9.1'
+    implementation 'androidx.core:core:1.15.0'
+    testImplementation 'junit:junit:4.13.2'
+}
