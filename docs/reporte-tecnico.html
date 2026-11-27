@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Reporte técnico — Mis gastos</title>
+<style>
+@page { size: A4; margin: 18mm 17mm; }
+body { font: 10.5pt/1.48 Arial, sans-serif; color: #23322d; }
+h1 { color: #19453c; font-size: 25pt; margin: 0 0 8mm; }
+h2 { color: #245c50; font-size: 16pt; margin: 0 0 5mm; }
+h3 { color: #245c50; font-size: 12pt; }
+.lead { font-size: 13pt; color: #53645d; }
+.page { page-break-after: always; }
+.diagram { font: 9pt/1.35 "Courier New", monospace; background: #f2f6f3; padding: 8mm; white-space: pre-wrap; border-left: 3px solid #e59b45; }
+table { border-collapse: collapse; width: 100%; font-size: 9pt; }
+th { background: #245c50; color: white; text-align: left; }
+th, td { padding: 7px; border: 1px solid #d5dfd9; vertical-align: top; }
+li { margin-bottom: 4px; }
+.foot { color: #6d7a74; font-size: 9pt; margin-top: 12mm; }
+</style>
+</head>
+<body>
+<section class="page">
+<h1>Reporte técnico<br>Mis gastos</h1>
+<p class="lead">MVP de gestión de gastos personales — Android nativo con Java 17</p>
+<h2>Objetivo y stack</h2>
+<p>Aplicación Android para registrar y consultar gastos, configurar presupuesto semanal, fotografiar tickets y sincronizar gastos/presupuestos por cuenta Firebase. Room almacena SQLite; Firebase Authentication y Cloud Firestore proporcionan autenticación y servicio web; Camera Intent captura imágenes y WorkManager comprueba el presupuesto.</p>
+<h2>Arquitectura</h2>
+<div class="diagram">┌─────────────────────┐       ┌────────────────────────┐
+│    MainActivity     │──────▶│      AppDatabase       │
+│ UI, auth, cámara    │       │ Room / SQLite          │
+└──────┬──────┬───────┘       └───────────┬────────────┘
+       │      │                           │
+       │      ├──── ExpenseSync ─── Firebase Auth/Firestore
+       │      │
+       │      └──── Crypto ─────── Android Keystore
+       │
+       └──────────── WorkManager ─── notificación semanal
+
+Expense ── categoríaId ──▶ Category ◀── categoríaId ── Budget
+ExpenseSync ── tombstones ──▶ SyncDeletion</div>
+<p>La interfaz ejecuta las operaciones Room fuera del hilo principal. La sincronización compara marcas de tiempo, utiliza UUID para evitar colisiones entre instalaciones y conserva eliminaciones pendientes hasta confirmar el borrado en la nube.</p>
+<p class="foot">Versión 1.0 · Android 8+ (API 26+) · Reporte generado desde el código fuente del MVP</p>
+</section>
+<section class="page">
+<h2>Diagrama de clases</h2>
+<div class="diagram">┌─────────────────────────────┐
+│ MainActivity                │
+├─────────────────────────────┤
+│ authenticate()              │
+│ loadExpenses()              │
+│ saveExpense() / delete()    │
+│ captureReceipt()            │
+│ syncExpenses()              │
+│ showBudgetDialog()          │
+└──────┬────────┬─────────────┘
+       │        ├──────────────▶ ExpenseSync
+       │        └──────────────▶ Crypto
+       ▼
+┌─────────────────────────────┐
+│ AppDatabase                 │
+├─────────────────────────────┤
+│ expenseDao()                │
+│ categoryDao()               │
+│ budgetDao()                 │
+│ syncDeletionDao()           │
+└──────┬───────────┬──────────┘
+       │           │
+┌──────▼─────┐ ┌───▼────────┐
+│ Expense    │ │ Budget     │
+└──────┬─────┘ └───┬────────┘
+       └──────┬─────┘
+         categoryId
+             ▼
+       ┌──────────┐
+       │ Category │
+       └──────────┘
+
+BudgetNotificationWorker ── Room / Crypto ──▶ aviso local</div>
+<h3>Relaciones</h3>
+<ul>
+<li>Una categoría contiene múltiples gastos; cada gasto referencia <code>Category.id</code>.</li>
+<li>Una categoría contiene presupuestos; cada presupuesto referencia <code>Category.id</code>.</li>
+<li><code>SyncDeletion</code> mantiene el UUID de cada gasto eliminado hasta sincronizarlo.</li>
+</ul>
+<h2>Modelo de datos Room</h2>
+<table>
+<tr><th>Entidad</th><th>Campos</th><th>Uso</th></tr>
+<tr><td>Category</td><td>id, name</td><td>Categoría inicial General.</td></tr>
+<tr><td>Expense</td><td>id, syncId, categoryId, amountCipher, descriptionCipher, receiptPathCipher, occurredAt, updatedAt</td><td>Gasto con campos privados cifrados y UUID global para sincronización.</td></tr>
+<tr><td>Budget</td><td>id, categoryId, weeklyLimitCipher, updatedAt</td><td>Límite semanal de una categoría.</td></tr>
+<tr><td>SyncDeletion</td><td>syncId</td><td>Borrado pendiente sincronizable sin conexión.</td></tr>
+</table>
+</section>
+<section class="page">
+<h2>Seguridad y privacidad</h2>
+<ol>
+<li><b>Cifrado local:</b> AES-256-GCM/NoPadding, IV aleatorio y etiqueta de autenticación. La clave AES se crea y guarda en Android Keystore. Se cifra el importe, descripción, ruta del ticket, límite presupuestario y los bytes de la fotografía.</li>
+<li><b>Credenciales:</b> Firebase SDK administra credenciales y renovación de sesión; la app no duplica tokens en preferencias. Configuración de Firebase se mantiene en <code>local.properties</code>, excluido por Git.</li>
+<li><b>Acceso en nube:</b> las reglas Firestore verifican que <code>request.auth.uid</code> sea el propietario de <code>users/{userId}</code>. El transporte usa TLS del SDK; los valores remotos no están cifrados de extremo a extremo y son legibles por el servicio.</li>
+<li><b>Backups:</b> Android Auto Backup está deshabilitado. La clave está ligada al dispositivo; al reinstalar/cambiar de dispositivo sin sincronizar previamente no puede recuperarse el contenido local.</li>
+<li><b>Validación:</b> correo válido, contraseña de al menos seis caracteres, importe finito entre 0 y 10,000,000, descripción requerida de máximo 120 caracteres. La UI presenta errores de auth, persistencia, cámara y sincronización.</li>
+<li><b>Archivos:</b> FileProvider no exportado con URI temporal; imagen de ticket cifrada en almacenamiento privado y no subida a la nube.</li>
+</ol>
+<h2>Servicios, estados y notificaciones</h2>
+<p>Firebase Authentication ofrece registro/inicio/cierre de sesión. Firestore sincroniza gastos, presupuestos y borrados pendientes, por UID. La pantalla muestra carga y error. WorkManager revisa diariamente los gastos de los últimos siete días y notifica al llegar al 80 %; Android 13+ solicita permiso. El horario no es exacto y depende de la política del sistema.</p>
+<h2>Límites</h2>
+<ul>
+<li>Una categoría predeterminada General; cámara sin OCR. Imágenes solo locales.</li>
+<li>La sincronización es manual y requiere conexión; no es cifrado de extremo a extremo.</li>
+<li>Android Studio, SDK 35, JDK 17 y la configuración Firebase deben prepararse para compilar/probar en un dispositivo real.</li>
+</ul>
+<p class="foot">Instalación completa, reglas de Firestore y pruebas de configuración: consultar README.md.</p>
+</section>
+</body>
+</html>
