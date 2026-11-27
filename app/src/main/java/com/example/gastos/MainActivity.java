@@ -155,7 +155,8 @@ public class MainActivity extends AppCompatActivity {
             addLabel("Autenticación por correo y contraseña. Tus gastos permanecen cifrados en este dispositivo.");
             return;
         }
-        EditText email = editText("Correo electrónico", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText email = editText("Correo electrónico", InputType.TYPE_CLASS_TEXT |
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         EditText password = editText("Contraseña (mínimo 6 caracteres)", InputType.TYPE_CLASS_TEXT |
                 InputType.TYPE_TEXT_VARIATION_PASSWORD);
         root.addView(email, matchWrap());
